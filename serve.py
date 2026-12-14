@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Local helper for the OHD transcript prep tool. Standard library only.
 
-    python3 tools/transcript-prep/serve.py
+    python3 serve.py                       # saves into output/ (or the site chosen before)
+    python3 serve.py --site ../my-ohd-site # saves into that site's _data/ and _processing/
 
 Opens the tool in your browser from this computer and adds two things the plain page
 cannot do by itself:
 
-  * Save straight into this site's _data folder (transcripts/*.csv and filters.csv).
+  * Save straight into a site's _data folder (transcripts, filters.csv, indexes, topic-index.csv).
+    The site is chosen the same way as for ohd_transcripts.py: --site, then the current folder
+    if it is an OHD site, then the one saved with `python3 ohd_transcripts.py site PATH`,
+    then output/ in this repo.
   * Relay requests to AI services that do not accept requests from a web page
     (some campus gateways and local models).
 
@@ -25,9 +29,10 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+from ohd_transcripts import OUTPUT, find_site
+
 TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
-SITE_DIR = os.path.abspath(os.path.join(TOOL_DIR, "..", ".."))
-DATA_DIR = os.path.join(SITE_DIR, "_data")
+SITE_DIR = OUTPUT  # set in main()
 MAX_BODY = 64 * 1024 * 1024
 RELAY_TIMEOUT = 330  # seconds; the page itself gives up on a request after 300
 
@@ -86,7 +91,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/ping":
             if not self.from_this_page():
                 return self.reply(403, {"ok": False})
-            return self.reply(200, {"ok": True, "site": SITE_DIR, "has_data": os.path.isdir(DATA_DIR)})
+            return self.reply(200, {"ok": True, "site": SITE_DIR, "is_output": SITE_DIR == OUTPUT,
+                                    "has_data": os.path.isdir(os.path.join(SITE_DIR, "_data"))})
         return super().do_GET()
 
     def do_POST(self):
@@ -159,14 +165,19 @@ def main():
     parser = argparse.ArgumentParser(description="Run the OHD transcript prep tool on this computer.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument("--site", help="the site folder to save into (default: see the top of this file)")
     args = parser.parse_args()
+    global SITE_DIR
+    SITE_DIR, how = find_site(args.site)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError:
         sys.exit("Port %d is in use. Try: python3 serve.py --port %d" % (args.port, args.port + 1))
     address = "http://127.0.0.1:%d/" % args.port
     print("OHD transcript prep is running at %s" % address)
-    print("Saving into: %s" % DATA_DIR)
+    print("Saving into: %s (%s)" % (SITE_DIR, how))
+    if SITE_DIR == OUTPUT:
+        print("To save into a site instead: python3 serve.py --site PATH/TO/SITE")
     print("Press Ctrl+C to stop.")
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(address)).start()

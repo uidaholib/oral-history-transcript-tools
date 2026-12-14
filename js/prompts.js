@@ -1,6 +1,6 @@
 /*
  * The instructions and answer formats sent to the AI model. Shared by the browser tool
- * (js/app.js) and described for the Claude Code skill (.claude/skills/ohd-transcripts).
+ * (js/app.js) and described for the Claude Code skill (.claude/skills/ohd-transcripts, with ohd_transcripts.py).
  *
  * The model only ever reads numbered lines and answers with line numbers. It never
  * rewrites transcript text; code applies its answers to the CSV files.

@@ -5,11 +5,16 @@ Report how many paragraphs ("cells") in OHD transcript CSVs are long.
 Search, topics and the topic index work one row at a time, so very long rows are hard to
 land on. Standard library only.
 
-    python3 tools/audit-cell-length.py                      # _data/transcripts/*.csv, limit 230 words
-    python3 tools/audit-cell-length.py path/to/csvs --words 200
-    python3 tools/audit-cell-length.py --list               # also print each long cell (file, row, words, opening)
+    python3 audit-cell-length.py                      # the site's _data/transcripts/*.csv, limit 230 words
+    python3 audit-cell-length.py --site ../my-ohd-site
+    python3 audit-cell-length.py path/to/csvs --words 200
+    python3 audit-cell-length.py --list               # also print each long cell (file, row, words, opening)
 
-To break the long ones up, use the "Long paragraphs" panel in tools/transcript-prep (step 2).
+With no folder, the site is chosen as for ohd_transcripts.py (--site, the current folder if it is
+an OHD site, the site saved with `ohd_transcripts.py site PATH`, else output/ in this repo).
+
+To break the long ones up, run `python3 ohd_transcripts.py split --all`, or use the
+"Long paragraphs" panel in the browser tool (step 2).
 """
 import argparse, csv, glob, html, os, re, statistics, sys
 
@@ -22,10 +27,15 @@ def plain(text):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('folder', nargs='?', default='_data/transcripts', help='folder of transcript CSVs (default: _data/transcripts)')
+    ap.add_argument('folder', nargs='?', help="folder of transcript CSVs (default: the site's _data/transcripts)")
+    ap.add_argument('--site', help='the site folder (used when no folder is given)')
     ap.add_argument('--words', type=int, default=230, help='a cell longer than this many words is "long" (default 230)')
     ap.add_argument('--list', action='store_true', help='list every long cell')
     args = ap.parse_args()
+    if not args.folder:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from ohd_transcripts import find_site
+        args.folder = os.path.join(find_site(args.site)[0], '_data', 'transcripts')
 
     files = sorted(glob.glob(os.path.join(args.folder, '*.csv')))
     if not files:

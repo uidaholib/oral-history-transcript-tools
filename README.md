@@ -1,58 +1,150 @@
-# Transcript Prep
+# Oral History Transcript Tools
 
-A small tool for getting interviews into an Oral History as Data (OHD) site:
+Tools for getting interviews into an [Oral History as Data](https://oralhistoryasdata.github.io/) (OHD)
+site, from the University of Idaho Library. Start from raw transcripts (.docx, .pdf, .rtf, .txt, .vtt,
+.srt) and end with the files an OHD / CollectionBuilder site reads:
 
-1. **Convert** transcripts (.docx, .pdf, .rtf, .txt, .vtt, .srt) into OHD transcript CSVs
-   (`speaker,words,tags,timestamp`).
-2. **Find the topics** the collection covers, with the help of an AI model, and settle on
-   10-20 of them.
-3. **Tag** each interview with those topics, line by line.
+| File | What it is | Needed? |
+|---|---|---|
+| `_data/transcripts/<objectid>.csv` | each interview, one row per paragraph or turn (`speaker,words,tags,timestamp`) | yes |
+| `_data/filters.csv` | the collection's 10-20 **Themes** (`tag,description`), tagged line by line in the transcripts | usually |
+| `_data/indexes/<objectid>.csv` | the interview's **Index** tab: titled, described sections that link to their lines | optional |
+| `_data/topic-index.csv` | the **Topic Index**: places, organizations, events and ways of doing things particular to the collection | optional extra |
+| `_processing/` | a record of what an AI model wrote and decided on the way (not published) | kept with the site |
 
-4. Optionally (most collections can skip it), build a **topic index**: the places, organizations, events, objects and ways
-   of doing things that are particular to this collection, under headings named for it.
-5. **Export** the files.
+There are two ways to do the work, and you can mix them step by step:
 
-Along the way it can also draft a **transcript index** for each interview (the "Index" tab on its page:
-sections with a title, a description and the line each starts on, which the section links to).
+- **Claude Code skills.** Uses a Claude subscription: no API key, and Claude talks you through each
+  decision. Best for small and medium collections.
+- **Transcript Prep, a browser page.** Bring an API key (Claude, OpenAI, Gemini, MindRouter at U of I)
+  or a local Ollama model. Runs requests in parallel with one fixed prompt, so it is the better choice
+  for tagging a large collection. Converting transcripts (step 1) needs no AI and no key at all.
 
-The result is the set of files the site reads: `_data/transcripts/<objectid>.csv`,
-`_data/filters.csv` and, if asked for, `_data/indexes/<objectid>.csv` and
-`_data/topic-index.csv`. Beside them it writes a `_processing/` folder: a record of what the AI
-model wrote and decided on the way (see "The record of the processing" below).
+## What you need
 
-## Use it
+- **Python 3** for the scripts and `serve.py` (standard library only; nothing to `pip install`).
+- **Node.js** for converting with the scripts or skills (`ohd_transcripts.py rows` calls `cli.js`). The browser
+  page does not need it.
+- **`pdftotext`** (part of poppler: `brew install poppler`) to convert PDFs with the scripts or skills.
+  The browser page reads PDFs itself.
+- **[Claude Code](https://claude.com/claude-code)** for the skills route.
+- A recent browser for Transcript Prep.
 
-**Simplest:** open `index.html` in a browser (double-click it). Nothing to install.
-
-**From your site's folder,** if you have Python 3:
+## Quick start
 
 ```
-python3 tools/transcript-prep/serve.py
+git clone https://github.com/uidaholib/oral-history-transcript-tools.git
+cd oral-history-transcript-tools
 ```
 
-This opens the same page, and adds a "Save into this site's _data folder" button. It also
-relays requests to AI services that refuse requests from a web page (some campus gateways
-and local models). It listens on your computer only.
+First, decide where the files should go (see [Where the files go](#where-the-files-go)). If you
+have an OHD site checked out, point at it once:
 
-Step 1 needs no AI and no account: you can convert transcripts and download them without
-topics.
+```
+python3 ohd_transcripts.py site ../my-ohd-site
+```
 
-## Without an API key: Claude Code skills
+If you skip this, everything goes into `output/` in this repo, laid out like a site, for you to
+copy in later.
 
-With a Claude subscription and Claude Code, the same preparation can be done from this repository,
-with nothing sent to an API key. Skills in `.claude/skills/`:
+### A. With Claude Code (no API key)
+
+```
+claude
+```
+
+Then type `/ohd-prep`, or just say something like *"I have 12 interview transcripts in
+~/Desktop/interviews to add to our site."* The `ohd-prep` skill finds out where you are, picks the
+route for each step, and calls the other skills:
 
 | Skill | Does |
 |---|---|
-| `ohd-prep` | start here: walks the whole collection in order, by skills, this tool, or a mix |
+| `ohd-prep` | **start here**: the whole collection in order, by skills, the browser page, or a mix |
 | `ohd-transcripts` | convert transcripts, find and agree the Themes, tag lines |
 | `ohd-split` | cut paragraphs over 230 words between sentences, by rule (no AI) |
 | `ohd-index` | the Index tab: titled, described sections that link to their lines |
 | `ohd-topic-index` | a collection portrait, then the Topic Index (`topic-index.csv`) |
 
-All share one helper, `.claude/skills/ohd-transcripts/ohd_transcripts.py`, which does the checking
-and file writing, so the model only makes the judgments. Line tagging is the one step that is better
-in this tool for a large collection.
+The skills live in `.claude/skills/` and are picked up automatically when Claude Code runs in this
+folder. They all use `ohd_transcripts.py` to check and write files, so the model only makes the
+judgments and never edits transcript wording.
+
+### B. With the browser page (Transcript Prep)
+
+Double-click `index.html`. Nothing to install. Work through the steps and download a .zip at the end.
+
+Or run it through the local helper, which adds a **Save into the site** button and relays requests
+to AI services that refuse requests from a web page (some campus gateways and local models):
+
+```
+python3 serve.py                        # saves into the site chosen above, or output/
+python3 serve.py --site ../my-ohd-site  # or name the site here
+```
+
+It listens on your computer only (127.0.0.1:8765; `--port` to change it). The details of each step
+are in [Transcript Prep in detail](#transcript-prep-in-detail) below.
+
+### C. With the scripts on their own
+
+Everything the skills do that is not judgment is a plain command:
+
+```
+python3 ohd_transcripts.py rows interview.docx --id smith_mary   # convert -> _data/transcripts/smith_mary.csv
+python3 ohd_transcripts.py split --all --dry-run                 # which paragraphs are over 230 words
+python3 ohd_transcripts.py split --all                           # cut them between sentences
+python3 ohd_transcripts.py number smith_mary                     # numbered lines, for reading or tagging
+python3 ohd_transcripts.py validate                              # check transcripts, tags and indexes
+python3 audit-cell-length.py --list                              # paragraph-length report
+python3 ohd_transcripts.py --help                                # everything else
+```
+
+### Try it on the sample
+
+`examples/sample-interview.txt` is a short, made-up interview:
+
+```
+python3 ohd_transcripts.py rows examples/sample-interview.txt --id sample
+python3 ohd_transcripts.py number sample
+```
+
+With no site chosen, this writes `output/_data/transcripts/sample.csv`. In Claude Code, try *"Convert
+examples/sample-interview.txt and suggest some themes."* In the browser, drop the file onto step 1.
+
+## Where the files go
+
+The scripts, the skills and `serve.py` all choose the target folder (the "site") the same way.
+The first match wins:
+
+1. `--site PATH` on the command.
+2. The current folder, if it is an OHD site (it has `_config.yml` and `_data/`). So running
+   `python3 ../oral-history-transcript-tools/ohd_transcripts.py validate` from inside a site works on that site.
+3. The site saved with `python3 ohd_transcripts.py site PATH`, kept in `.ohd-site` (not committed).
+   `python3 ohd_transcripts.py site` shows the current choice and `site --clear` forgets it.
+4. `output/` in this repo (not committed).
+
+Files land in the site's `_data/` and `_processing/`. If they went to `output/`, copy
+`output/_data/*` into your site's `_data/` and `output/_processing/` next to it, then add each
+interview's row to the site's metadata CSV (`objectid` must equal the transcript's file name,
+`display_template: transcript`, and `object_location` for audio or video). Add `_processing` to
+`exclude` in the site's `_config.yml` if it is not there already.
+
+Before replacing an existing transcript, `filters.csv`, index or topic index, the tools ask (or
+need `--overwrite`). If your site is under git, commit between steps so each one can be compared
+or undone.
+
+## Transcript Prep in detail
+
+The browser page takes a collection through these steps:
+
+1. **Convert** transcripts into OHD transcript CSVs, with a check of the speakers it found.
+2. **Find the topics** the collection covers, with the help of an AI model (and break up long
+   paragraphs first, if there are any).
+3. **Settle on the Themes**, 10 to 20 of them. Rename, merge, delete and add; nothing is tagged until you move on.
+4. **Tag** each interview with those Themes, line by line, and optionally draft its **Index** tab.
+5. Optionally (most collections can skip it), build a **Topic Index**.
+6. **Export** the files as a .zip, or save them into the site with `serve.py`.
+
+Step 1 needs no AI and no account: you can convert transcripts and download them without topics.
 
 ## The AI connection
 
@@ -173,7 +265,7 @@ break them up. It only ever cuts between sentences; the words are not changed.
 
 The same rules run from Claude Code with `ohd_transcripts.py split` (see the `ohd-split` skill).
 
-`tools/audit-cell-length.py` (no AI, Python only) reports how many paragraphs in a folder of
+`audit-cell-length.py` (no AI, Python only) reports how many paragraphs in a folder of
 transcript CSVs are over a limit, if you want to know before you start.
 
 ## The record of the processing
@@ -218,20 +310,45 @@ interview".
   step again later, choose a faster model, or choose a smaller amount of text per request.
 - The PDF reader (pdf.js) is loaded from cdnjs.cloudflare.com the first time you add a PDF.
 
+## Repository layout
+
+```
+README.md                 this file
+CLAUDE.md                 orientation for Claude Code working in this repo
+.claude/skills/ohd-*/     the Claude Code skills (SKILL.md each)
+ohd_transcripts.py        the scripts' and skills' helper: convert, number, tag, split, index, validate, site
+audit-cell-length.py      paragraph-length report
+index.html style.css js/  Transcript Prep, the browser page
+serve.py                  local helper for the page: save into a site, relay AI requests
+cli.js                    js/parse.js from the command line (used by ohd_transcripts.py rows)
+test.js test_ohd.py       tests
+examples/                 a made-up interview to try things on
+output/                   default target when no site is chosen (git-ignored)
+.work/                    the skills' temporary JSON files (git-ignored)
+```
+
 ## For developers
 
-- `js/parse.js` — text to rows, by rule; no browser APIs. `node cli.js file.txt` runs it.
-- `js/readers.js` — file formats to text, and the .zip writer.
-- `js/concepts.js` — the topic index: which lines belong to which subject, the checks on
-  what the model nominates, filing it under headings, and the `topic-index.csv` format. The rules match `_plugins/topic_index.rb`. No browser APIs.
-- `js/split.js` — cutting long paragraphs between sentences, by rule and by checking a model's cuts. No browser APIs.
-- `js/prompts.js` — the instructions and answer formats sent to the model.
-- `node test.js` checks `parse.js`, `concepts.js` and `split.js`. Node is only for developers; using the tool needs nothing but a browser.
-- `js/providers.js` — Anthropic, OpenAI-compatible and Gemini request formats.
-- `js/store.js` — keeping the work in the browser (IndexedDB).
-- `js/app.js` — the steps.
-- `serve.py` — the optional local helper (standard library only).
+One set of rules is shared by the browser page, the scripts and the skills, so a file made one way
+matches a file made another way:
 
-The folder is listed under `exclude` in `_config.yml`, so it is not published with your site.
-A Claude Code skill that follows the same steps without an API key is in
-`.claude/skills/ohd-transcripts/`.
+- `js/parse.js`: text to rows, by rule; no browser APIs. `cli.js` runs it from the command line, and
+  `ohd_transcripts.py rows` calls `cli.js`.
+- `js/split.js`: cutting long paragraphs between sentences. `ohd_transcripts.py split` follows the same rule
+  in Python; change both together.
+- `js/concepts.js`: the topic index (which lines belong to which subject, the checks on what the model
+  nominates, and the `topic-index.csv` format). It matches `_plugins/topic_index.rb` in an OHD site
+  and `ohd_transcripts.py topicindex`.
+- `js/prompts.js`: the instructions and answer formats sent to the model. The skills describe the same jobs.
+- `js/readers.js`: file formats to text, and the .zip writer.
+- `js/providers.js`: Anthropic, OpenAI-compatible and Gemini request formats.
+- `js/store.js`: keeping the work in the browser (IndexedDB).
+- `js/app.js`: the steps.
+- `serve.py`: the local helper (standard library only). It imports `find_site` from `ohd_transcripts.py`.
+
+Tests:
+
+```
+node test.js          # parse.js, concepts.js, split.js
+python3 test_ohd.py   # ohd_transcripts.py: choosing the site, converting, splitting, validating
+```

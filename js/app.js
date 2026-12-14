@@ -1256,7 +1256,8 @@
           return;
         }
         if (result.status !== 200) throw new Error(result.data.error || 'The files could not be saved.');
-        say(plural(result.data.saved.length, 'file') + ' saved into ' + result.data.site + ' (_data and _processing).', 'Rebuild or reload your site to see them.', true);
+        say(plural(result.data.saved.length, 'file') + ' saved into ' + result.data.site + ' (_data and _processing).',
+          state.site && state.site.is_output ? 'Copy output/_data into your site, then rebuild it.' : 'Rebuild or reload your site to see them.', true);
       }).catch(fail);
   }
 
@@ -1881,6 +1882,12 @@
     var files = readyFiles();
     $('export-zip').disabled = !files.length;
     $('export-site').hidden = !state.site;
+    if (state.site) {
+      $('export-site').textContent = state.site.is_output ? 'Save into output/ in this repo' : 'Save into ' + state.site.site;
+      $('export-site').title = state.site.is_output
+        ? 'No site was chosen when serve.py started, so files go to output/ in this repo. Start it with --site PATH to save into a site.'
+        : 'Writes _data/ and _processing/ files into ' + state.site.site;
+    }
     $('export-site').disabled = !files.length;
     if (!files.length) { list.appendChild(el('li', { class: 'hint', text: 'Nothing to export yet. Add transcripts in step 1.' })); return; }
     var tagged = files.filter(function (file) { return file.parsed.rows.some(function (row) { return row.tags; }); }).length;
