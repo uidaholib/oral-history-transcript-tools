@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OHD Transcript Prep</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <h1>Transcript Prep</h1>
+        <p class="lede">Turn interview transcripts into Oral History as Data files, then find and tag their topics.</p>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="quiet save-status" id="save-status" title="How your work is saved" hidden></button>
+        <button type="button" class="quiet" id="project-open">Open project</button>
+        <button type="button" class="quiet" id="project-save">Save project</button>
+        <input type="file" id="project-file" accept=".json" hidden>
+      </div>
+    </div>
+    <nav class="wrap steps" aria-label="Steps">
+      <button type="button" data-step="1"><b>1</b> Add transcripts</button>
+      <button type="button" data-step="2"><b>2</b> Find topics</button>
+      <button type="button" data-step="3"><b>3</b> Review topics</button>
+      <button type="button" data-step="4"><b>4</b> Tag</button>
+      <button type="button" data-step="5"><b>5</b> Topic index <small>(optional)</small></button>
+      <button type="button" data-step="6"><b>6</b> Export</button>
+    </nav>
+    <div class="run-bar" id="run-bar" hidden>
+      <div class="wrap run-row">
+        <p class="run-text"><b id="run-name"></b> <span id="run-detail"></span></p>
+        <span class="run-time" id="run-time"></span>
+        <button type="button" class="small" id="run-stop">Stop</button>
+      </div>
+      <div class="wrap"><div class="bar" id="run-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="run-name"><span id="run-fill"></span></div></div>
+    </div>
+  </header>
+
+  <dialog id="notice" class="notice-box" aria-labelledby="notice-title"><div id="notice-body"></div></dialog>
+
+  <main class="wrap">
+    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+
+    <!-- 1 -->
+    <section id="step-1" class="step">
+      <h2>Add your transcripts</h2>
+      <p>Word (.docx), PDF, rich text (.rtf), plain text (.txt), captions (.vtt, .srt), or existing OHD transcripts (.csv). Files are read on this computer; nothing is uploaded in this step.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="files" multiple accept=".docx,.pdf,.rtf,.txt,.md,.vtt,.srt,.csv">
+        <span><b>Choose files</b> or drop them here</span>
+      </label>
+      <div id="file-list"></div>
+      <p class="hint" id="split-hint" hidden></p>
+      <div class="next-row" id="step-1-next" hidden>
+        <button type="button" class="quiet" id="export-plain">Download transcripts without topics</button>
+        <button type="button" class="primary" data-go="2">Next: find topics</button>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section id="step-2" class="step" hidden>
+      <h2>Find the topics</h2>
+      <p>An AI model reads each interview and lists what it covers, then combines those lists into one set of topics for the whole collection. You review and edit that set before anything is tagged.</p>
+
+      <fieldset class="panel" id="split-panel" hidden>
+        <legend>Long paragraphs (optional)</legend>
+        <p id="split-summary"></p>
+        <p class="hint">Search, topics and the topic index all work a paragraph at a time, so a very long one is hard to land on. This breaks them up between sentences, nothing else changes; the first piece keeps the speaker, time and tags, and later pieces carry the same tags. You see every proposed split and can untick any before it is applied. The rule is the default: it is quick, free and repeatable. The AI choice, which looks for a change of subject, uses the connection below.</p>
+        <div class="grid">
+          <label>Split paragraphs longer than <span class="with-button"><input type="number" id="split-words" min="80" max="1000" step="10"> <span>words</span></span></label>
+        </div>
+        <div class="next-row">
+          <span class="grow" id="split-undo"></span>
+          <button type="button" class="primary" id="split-rules">Propose splits by rule (recommended, no AI)</button>
+          <button type="button" id="split-ai">Ask the AI where to split instead</button>
+        </div>
+        <div id="split-progress" class="progress" hidden></div>
+        <div id="split-review" hidden></div>
+      </fieldset>
+
+      <fieldset class="panel" id="ai-panel">
+        <legend>AI connection</legend>
+        <p class="notice" id="ai-notice"></p>
+        <div class="grid">
+          <label>Service
+            <select id="ai-preset"></select>
+          </label>
+          <label>API key <a id="ai-key-link" target="_blank" rel="noopener" hidden>Where do I get one?</a>
+            <input type="password" id="ai-key" autocomplete="off" spellcheck="false">
+          </label>
+          <label>Model
+            <span class="with-button">
+              <input type="text" id="ai-model" list="ai-models" autocomplete="off" spellcheck="false" placeholder="Load models, or type a model name">
+              <button type="button" id="ai-load">Load models</button>
+            </span>
+            <datalist id="ai-models"></datalist>
+          </label>
+          <label id="ai-base-row">Address
+            <input type="url" id="ai-base" spellcheck="false">
+          </label>
+        </div>
+        <details>
+          <summary>More settings</summary>
+          <div class="grid">
+            <label>Amount of text per request
+              <select id="ai-chunk">
+                <option value="12000">Small (for local or older models)</option>
+                <option value="40000" selected>Normal</option>
+                <option value="160000">Large (whole interviews, for models with a large context)</option>
+              </select>
+            </label>
+            <label>Request format
+              <select id="ai-format">
+                <option value="openai">OpenAI-compatible</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="gemini">Gemini</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="ai-remember"> Remember the key in this browser</label>
+          </div>
+        </details>
+      </fieldset>
+
+      <div class="panel">
+        <label class="range">Aim for about <output id="target-out">14</output> topics
+          <input type="range" id="target" min="8" max="20" value="14">
+        </label>
+        <p class="hint">The site colors up to 20 topics. Between 10 and 16 usually reads best.</p>
+        <label class="check"><input type="checkbox" id="want-index"> Also write a transcript index for each interview</label>
+        <p class="hint">A transcript index divides an interview into sections, each with a title, a short description and the time it starts. It appears as the "Index" tab on the interview's page. It is made in the same reading, so it adds little to the cost.</p>
+        <p id="estimate" class="hint"></p>
+        <div class="next-row">
+          <label class="quiet-file">Start from an existing filters.csv <input type="file" id="filters-file" accept=".csv"></label>
+          <button type="button" class="primary" id="discover">Find topics</button>
+        </div>
+        <div id="discover-progress" class="progress" hidden></div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section id="step-3" class="step" hidden>
+      <h2>Review the topics</h2>
+      <p>This list is yours to change. Rename, reword, delete, reorder or add topics until it describes the collection the way you would. The order sets each topic's color on the site.</p>
+      <div id="topic-list"></div>
+      <details id="found-box" class="panel" hidden>
+        <summary id="found-count">What the model found in each interview</summary>
+        <p class="hint">The summary and topics the model wrote for each interview before the list above was made. The summaries also go into <code>metadata-starter.csv</code> as draft descriptions, and all of this is exported in the <code>_processing</code> folder.</p>
+        <div id="found-list"></div>
+      </details>
+      <div class="next-row">
+        <button type="button" id="topic-add">Add a topic</button>
+        <span class="grow" id="topic-count"></span>
+        <button type="button" class="primary" data-go="4">Next: tag the interviews</button>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section id="step-4" class="step" hidden>
+      <h2>Tag the interviews</h2>
+      <p>The model marks where each topic is discussed, by line number. The words of the transcripts are never changed.</p>
+      <div class="panel">
+        <div class="next-row">
+          <label class="check"><input type="checkbox" id="keep-tags"> Keep tags already in the transcripts</label>
+          <span class="grow"></span>
+          <button type="button" class="primary" id="tag-all">Tag all interviews</button>
+        </div>
+        <div id="tag-progress" class="progress" hidden></div>
+      </div>
+      <div id="tagged-list"></div>
+      <div class="next-row">
+        <button type="button" data-go="5">Optional: a topic index</button>
+        <button type="button" class="primary" data-go="6">Next: export</button>
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section id="step-5" class="step" hidden>
+      <h2>Topic index <small>(optional extra)</small></h2>
+      <p class="hint"><b>Most collections do not need this step.</b> Themes, the Index tab and the site's passage search already let readers find their way in, and search finds any name. A topic index adds a browsable list of the names particular to the collection, and it is the step that leans most on the model and takes the most checking. Skip to <button type="button" class="link" data-go="6">Export</button> if you are not sure.</p>
+      <p>Topics are a few broad themes, the same in many collections. A topic index is the other kind of finding aid: the places, organizations, events, objects and ways of doing things that belong to this collection and no other. It is a portrait of the time and place the speakers describe, not a list of everything they mention. On the site it becomes the Topic Index page and the "In this interview" list on each interview page. This step is optional.</p>
+      <div class="panel">
+        <h3>1. A portrait of the collection</h3>
+        <p>A few sentences on where, when and who. The model is given this with every request, so that it picks out what is particular to these interviews.</p>
+        <textarea id="portrait" rows="5" aria-describedby="portrait-note" placeholder="For example: Women who came of age in the logging and railroad towns of north Idaho between 1900 and 1940..."></textarea>
+        <p class="hint" id="portrait-note"></p>
+        <div class="next-row"><button type="button" id="portrait-draft">Draft a portrait</button></div>
+      </div>
+      <div class="panel">
+        <h3>2. Make the index</h3>
+        <p>The model reads each interview and puts forward every named place, and a limited number of other things: the organizations, events, objects, ways of doing things and local figures that belong to this time and place. Family members, everyday things and general themes are left out on purpose. A program checks that each name is used in the transcripts, and the model then files what remains under headings.</p>
+        <label class="inline">Other things from each interview, at most
+          <select id="subject-limit"><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="subject-notes"> Also write a one-sentence note on each subject, shown to readers on the Topic Index page</label>
+        <p class="hint">Off by default. A note is the model's summary of what the speakers say about a subject: a claim about the interviews that someone should check before it is published. Without notes an entry is its name and the other names it goes by, and you can write a note yourself in the review below.</p>
+        <p class="hint" id="subject-estimate"></p>
+        <div class="next-row">
+          <label class="quiet-file">Start from an existing topic-index.csv <input type="file" id="subject-file" accept=".csv"></label>
+          <button type="button" id="subject-reread" hidden>Read the interviews again</button>
+          <button type="button" id="subject-regroup" hidden>Assemble again</button>
+          <button type="button" class="primary" id="subject-find">Make the topic index</button>
+        </div>
+        <div id="subject-progress" class="progress" hidden></div>
+      </div>
+
+      <div id="subject-review" hidden>
+        <h3>Review the subjects</h3>
+        <p>This list is yours to change. Each subject gathers every line that holds its name or any name under "Also includes", so the counts show what a reader will find. Rename, move, fold one into another, or delete; add the ones the model missed. Within a heading, what the most interviews share comes first.</p>
+        <div class="subject-tools">
+          <input type="search" id="subject-filter" placeholder="Filter subjects" aria-label="Filter subjects">
+          <span class="grow" id="subject-count"></span>
+          <button type="button" id="subject-add">Add a category</button>
+        </div>
+        <datalist id="subject-labels"></datalist>
+        <div id="subject-list"></div>
+        <details id="subject-left" class="panel" hidden>
+          <summary id="subject-left-count">Left out</summary>
+          <p class="hint">What was nominated and did not make the index, with the reason. "Add" puts one back. The full list is exported in <code>_processing/subject-decisions.csv</code>.</p>
+          <div id="subject-left-list"></div>
+        </details>
+      </div>
+      <div class="next-row">
+        <button type="button" class="primary" data-go="6">Next: export</button>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section id="step-6" class="step" hidden>
+      <h2>Export</h2>
+      <p>These are the files your site reads. Download them as one .zip, or save them straight into the site if you opened this page with <code>serve.py</code>.</p>
+      <div class="panel" id="export-panel">
+        <ul id="export-list" class="export-list"></ul>
+        <div class="next-row">
+          <button type="button" class="primary" id="export-zip">Download .zip</button>
+          <button type="button" id="export-site" hidden>Save into this site's _data folder</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Part of <a href="https://oralhistoryasdata.github.io/" target="_blank" rel="noopener">Oral History as Data</a>. This page runs in your browser. Your work is saved in this browser, on this computer. Transcript text leaves this computer only when you run an AI step, and only to the AI service you choose.</p>
+  </footer>
+
+  <script src="js/parse.js"></script>
+  <script src="js/readers.js"></script>
+  <script src="js/concepts.js"></script>
+  <script src="js/split.js"></script>
+  <script src="js/prompts.js"></script>
+  <script src="js/providers.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
